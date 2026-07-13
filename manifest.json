@@ -1,0 +1,8 @@
+{
+  "name": "Voxcell — Lecteur vocal intelligent",
+  "short_name": "Voxcell",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#0b0906",
+  "background_color": "#0b0906"
+}

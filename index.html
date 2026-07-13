@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Voxcell — Lecteur vocal intelligent (Offline)</title>
+<link rel="manifest" href="manifest.json">
+<script>if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');</script>
+
+<script src="mammoth.min.js"></script>
+<script src="pdf.min.js"></script>
+
+<style>
+  :root{
+    --ink:#0b0906;
+    --card:#15110b;
+    --card-2:#1c160d;
+    --border:#2a2113;
+    --gold:#c9a84c;
+    --gold-bright:#f0c866;
+    --text:#ece4d3;
+    --text-dim:#a99d84;
+  }
+  *{ box-sizing: border-box; scrollbar-color: var(--gold) var(--card); }
+  html,body{ margin:0; padding:0; }
+  body{
+    background-color: var(--ink);
+    background-image:
+      radial-gradient(circle at 15% 0%, rgba(201,168,76,0.08), transparent 40%),
+      radial-gradient(circle at 85% 100%, rgba(201,168,76,0.06), transparent 45%);
+    color: var(--text);
+    font-family: -apple-system, "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+    min-height: 100vh;
+  }
+  .font-display{
+    font-family: Georgia, "Times New Roman", "Palatino Linotype", serif;
+    letter-spacing: 0.03em;
+  }
+  .gold-text{ color: var(--gold-bright); }
+  .dim{ color: var(--text-dim); }
+  .gold-line{ background: linear-gradient(90deg, transparent, var(--gold), transparent); height:1px; border:none; }
+
+  .wrap{ max-width: 1040px; margin: 0 auto; padding: 40px 20px 56px; }
+  @media (max-width: 640px){ .wrap{ padding: 28px 16px 40px; } }
+
+  header.top{ text-align:center; margin-bottom: 40px; }
+  .eyebrow{ text-transform:uppercase; letter-spacing:0.3em; font-size:12px; margin:0 0 12px; }
+  h1{ font-size: 44px; margin:0 0 12px; }
+  @media (max-width:640px){ h1{ font-size: 32px; } }
+  .lead-line{ max-width: 260px; margin: 0 auto 12px; }
+  .subtitle{ font-size: 15px; max-width: 520px; margin: 0 auto; }
+
+  main.layout{
+    display:grid;
+    grid-template-columns: 3fr 2fr;
+    gap: 24px;
+  }
+  @media (max-width: 880px){
+    main.layout{ grid-template-columns: 1fr; }
+  }
+
+  .card{
+    background: linear-gradient(180deg, var(--card-2), var(--card));
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px;
+  }
+  @media (min-width: 768px){ .card{ padding: 26px; } }
+
+  label.field-label{ display:block; font-size: 14px; margin-bottom: 8px; }
+
+  textarea{
+    width:100%;
+    background: rgba(0,0,0,0.25);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--text);
+    font-family: inherit;
+    resize: vertical;
+  }
+  textarea:focus{
+    outline: none;
+    border-color: var(--gold);
+    box-shadow: 0 0 0 3px rgba(201,168,76,0.15);
+  }
+  [dir="rtl"] textarea{ text-align:right; }
+
+  .row-between{ display:flex; align-items:center; justify-content:space-between; margin: 8px 0 20px; }
+  .text-xs{ font-size: 12px; }
+  .link-btn{ background:none; border:none; color: var(--text-dim); text-decoration: underline; cursor:pointer; font-size:12px; font-family:inherit; }
+
+  .dropzone{
+    border: 1.5px dashed var(--border);
+    border-radius: 12px;
+    padding: 26px 20px;
+    text-align:center;
+    cursor:pointer;
+    transition: border-color .2s, background-color .2s;
+  }
+  .dropzone.drag-over{ border-color: var(--gold); background: rgba(201,168,76,0.06); }
+  .dropzone p{ margin: 0 0 6px; font-size: 14px; }
+  .dropzone .hint{ font-size:12px; margin-bottom: 14px; }
+
+  input[type="file"]{ display:none; }
+
+  button{ font-family: inherit; cursor:pointer; }
+
+  .btn-gold{
+    background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+    color:#1a1408;
+    font-weight:700;
+    border: none;
+    border-radius: 12px;
+    padding: 14px 18px;
+    font-size: 15px;
+    letter-spacing: 0.02em;
+    width:100%;
+  }
+  .btn-gold:hover{ filter: brightness(1.08); }
+  .btn-gold:disabled{ opacity:.4; filter:none; cursor:not-allowed; }
+  .btn-gold.mt{ margin-top: 22px; }
+
+  .btn-ghost{
+    background: transparent;
+    border:1px solid var(--border);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 9px 16px;
+    font-size: 14px;
+  }
+  .btn-ghost:hover{ border-color: var(--gold); color: var(--gold-bright); }
+  .btn-ghost:disabled{ opacity:.35; cursor:not-allowed; }
+
+  .file-status{ font-size: 12px; margin-top: 12px; display:none; }
+  .file-status.show{ display:block; }
+
+  .right-card{ display:flex; flex-direction:column; gap: 22px; }
+  .lang-row{ display:flex; align-items:center; gap: 16px; }
+
+  .seal{
+    width: 72px; height: 72px; flex: none;
+    border-radius: 999px;
+    border: 2px solid var(--gold);
+    background: radial-gradient(circle at 35% 30%, rgba(240,200,102,0.18), rgba(0,0,0,0.2));
+    display:flex; align-items:center; justify-content:center;
+    position: relative;
+    box-shadow: 0 0 0 3px rgba(201,168,76,0.12), 0 0 18px rgba(201,168,76,0.15);
+    font-size: 24px;
+  }
+  .seal::before{
+    content:"";
+    position:absolute; inset:-8px;
+    border-radius: 999px;
+    border: 1px dashed rgba(201,168,76,0.35);
+  }
+  .seal.stamped{ animation: stamp .35s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes stamp{
+    0%{ transform: scale(1.6) rotate(-8deg); opacity:0; }
+    60%{ transform: scale(0.95) rotate(2deg); opacity:1; }
+    100%{ transform: scale(1) rotate(0deg); }
+  }
+
+  .lang-title{ font-size: 18px; margin: 0; }
+  .voice-sub{ font-size:12px; margin: 3px 0 0; }
+
+  .rate-row{ display:flex; align-items:center; justify-content:space-between; font-size:14px; margin-bottom: 8px; }
+  input[type="range"]{ width:100%; accent-color: var(--gold); }
+
+  select{
+    width:100%;
+    background: rgba(0,0,0,0.25);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px;
+    font-size: 14px;
+    color: var(--text);
+    font-family: inherit;
+  }
+
+  .wave-row{ display:flex; align-items:center; justify-content:center; gap:12px; }
+  .wave{ display:flex; align-items:flex-end; gap:3px; height:22px; }
+  .wave span{
+    width:3px; background: var(--gold); border-radius: 2px;
+    animation: bounce 1s ease-in-out infinite; opacity:.85;
+  }
+  .wave span:nth-child(1){ animation-delay: -0.9s; }
+  .wave span:nth-child(2){ animation-delay: -0.7s; }
+  .wave span:nth-child(3){ animation-delay: -0.5s; }
+  .wave span:nth-child(4){ animation-delay: -0.3s; }
+  .wave span:nth-child(5){ animation-delay: -0.1s; }
+  @keyframes bounce{ 0%,100%{ height:4px; } 50%{ height:22px; } }
+  .wave.paused span, .wave.idle span{ animation-play-state: paused; height:4px; }
+
+  .controls-grid{ display:grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: auto; }
+
+  footer.bottom{ text-align:center; margin-top: 40px; font-size:12px; }
+
+  ::-webkit-scrollbar{ width:8px; height:8px; }
+  ::-webkit-scrollbar-thumb{ background: var(--border); border-radius: 4px; }
+
+  @media (prefers-reduced-motion: reduce){
+    .wave span, .seal.stamped{ animation: none !important; }
+  }
+
+  .badge-offline{
+    display:inline-block;
+    border:1px solid var(--gold);
+    color:var(--gold-bright);
+    font-size:10px;
+    padding:2px 8px;
+    border-radius:4px;
+    letter-spacing:0.05em;
+    text-transform:uppercase;
+    vertical-align:middle;
+    margin-left:6px;
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <header class="top">
+    <p class="eyebrow gold-text">Lecture à haute voix</p>
+    <h1 class="font-display gold-text">Voxcell <span class="badge-offline">Offline</span></h1>
+    <hr class="gold-line lead-line">
+    <p class="subtitle dim">Écrivez, collez ou déposez un texte — détecte la langue et lit à voix haute. Fonctionne hors ligne.</p>
+  </header>
+
+  <main class="layout">
+
+    <section class="card">
+      <label for="textInput" class="field-label dim">Votre texte</label>
+      <textarea id="textInput" rows="10" placeholder="Écrivez ou collez votre texte ici, dans n'importe quelle langue…"></textarea>
+
+      <div class="row-between">
+        <span id="charCount" class="text-xs dim">0 caractère</span>
+        <button id="clearBtn" class="link-btn">Effacer</button>
+      </div>
+
+      <div id="dropzone" class="dropzone">
+        <p>Glissez-déposez un fichier ici</p>
+        <p class="hint dim">.txt · .docx · .pdf</p>
+        <button id="browseBtn" type="button" class="btn-ghost">Parcourir les fichiers</button>
+        <input id="fileInput" type="file" accept=".txt,.docx,.pdf">
+        <p id="fileStatus" class="file-status gold-text"></p>
+      </div>
+
+      <button id="detectBtn" class="btn-gold mt">Détecter et Lire</button>
+    </section>
+
+    <section class="card right-card">
+
+      <div class="lang-row">
+        <div id="seal" class="seal"><span id="sealFlag">🌐</span></div>
+        <div>
+          <p class="text-xs dim" style="margin:0;">Langue détectée</p>
+          <p id="langLabel" class="font-display gold-text lang-title">En attente…</p>
+          <p id="voiceLabel" class="voice-sub dim"></p>
+        </div>
+      </div>
+
+      <hr class="gold-line">
+
+      <div>
+        <div class="rate-row">
+          <span class="dim">Vitesse de lecture</span>
+          <span id="rateValue" class="gold-text">1.0×</span>
+        </div>
+        <input id="rateRange" type="range" min="0.5" max="2" step="0.1" value="1">
+      </div>
+
+      <div>
+        <label class="field-label dim">Voix</label>
+        <select id="voiceSelect"><option>Détection en cours…</option></select>
+      </div>
+
+      <hr class="gold-line">
+
+      <div class="wave-row">
+        <div id="wave" class="wave idle">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <span id="statusLabel" class="text-xs dim">Silencieux</span>
+      </div>
+
+      <div class="controls-grid">
+        <button id="playBtn" class="btn-ghost" disabled>▶ Lecture</button>
+        <button id="pauseBtn" class="btn-ghost" disabled>⏸ Pause</button>
+        <button id="stopBtn" class="btn-ghost" disabled>⏹ Stop</button>
+      </div>
+
+      <button id="testSoundBtn" class="btn-ghost" style="width:100%;">🔊 Tester le son</button>
+    </section>
+  </main>
+
+  <section class="card" style="margin-top:20px;">
+    <p class="field-label dim" style="margin-bottom:10px;">Diagnostic</p>
+    <p class="text-xs" id="diagVoices" style="margin:0 0 6px;">Voix système : vérification…</p>
+    <p class="text-xs" id="diagStorage" style="margin:0 0 6px;">Stockage local : vérification…</p>
+    <p class="text-xs" id="diagLog" style="margin:0; color:#e07a5f;"></p>
+  </section>
+
+  <footer class="bottom dim">
+    100% local et hors ligne — aucune donnée n'est envoyée à un serveur.
+  </footer>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  if (typeof pdfjsLib !== 'undefined') {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
+  }
+
+  const textInput   = document.getElementById('textInput');
+  const charCount    = document.getElementById('charCount');
+  const clearBtn      = document.getElementById('clearBtn');
+  const dropzone     = document.getElementById('dropzone');
+  const browseBtn    = document.getElementById('browseBtn');
+  const fileInput    = document.getElementById('fileInput');
+  const fileStatus    = document.getElementById('fileStatus');
+  const detectBtn    = document.getElementById('detectBtn');
+  const seal         = document.getElementById('seal');
+  const sealFlag      = document.getElementById('sealFlag');
+  const langLabel     = document.getElementById('langLabel');
+  const voiceLabel    = document.getElementById('voiceLabel');
+  const rateRange     = document.getElementById('rateRange');
+  const rateValue     = document.getElementById('rateValue');
+  const voiceSelect   = document.getElementById('voiceSelect');
+  const wave          = document.getElementById('wave');
+  const statusLabel   = document.getElementById('statusLabel');
+  const playBtn       = document.getElementById('playBtn');
+  const pauseBtn       = document.getElementById('pauseBtn');
+  const stopBtn        = document.getElementById('stopBtn');
+  const testSoundBtn   = document.getElementById('testSoundBtn');
+  const diagVoices    = document.getElementById('diagVoices');
+  const diagStorage   = document.getElementById('diagStorage');
+  const diagLog       = document.getElementById('diagLog');
+
+  const STOPWORDS = {
+    fr: ['le','la','les','de','des','un','une','et','est','que','qui','pour','dans','ce','pas','vous','nous','il','elle','avec','sur','au','aux','du','se','ne','en'],
+    en: ['the','is','are','and','of','to','in','it','that','for','you','with','on','as','was','this','but','have','be','at','not','they'],
+    es: ['el','la','los','las','de','que','es','un','una','en','por','para','con','no','se','su','del','al','como','pero','más'],
+    de: ['der','die','das','und','ist','ein','eine','zu','den','mit','nicht','sich','auf','für','von','im','dass','ich','sie','es'],
+    it: ['il','lo','la','le','di','che','è','un','una','in','per','con','non','si','del','al','come','ma','più','sono']
+  };
+  const LANG_META = {
+    fr: { name:'Français',  flag:'🇫🇷', bcp47:'fr' },
+    en: { name:'English',   flag:'🇬🇧', bcp47:'en' },
+    es: { name:'Español',   flag:'🇪🇸', bcp47:'es' },
+    de: { name:'Deutsch',   flag:'🇩🇪', bcp47:'de' },
+    it: { name:'Italiano',  flag:'🇮🇹', bcp47:'it' },
+    ar: { name:'العربية',   flag:'🇲🇦', bcp47:'ar' }
+  };
+
+  function detectLanguage(text) {
+    const clean = text.trim();
+    if (!clean) return null;
+    const arabicChars = (clean.match(/[\u0600-\u06FF]/g) || []).length;
+    if (arabicChars / clean.length > 0.15) return 'ar';
+    const words = clean.toLowerCase().replace(/[^\p{L}\s']/gu, ' ').split(/\s+/).filter(Boolean);
+    if (words.length === 0) return null;
+    const scores = {};
+    for (const lang in STOPWORDS) {
+      const set = new Set(STOPWORDS[lang]);
+      let hits = 0;
+      for (const w of words) if (set.has(w)) hits++;
+      scores[lang] = hits / words.length;
+    }
+    let best = 'en', bestScore = -1;
+    for (const lang in scores) {
+      if (scores[lang] > bestScore) { bestScore = scores[lang]; best = lang; }
+    }
+    return bestScore > 0 ? best : 'en';
+  }
+
+  let availableVoices = [];
+  let detectedLang = null;
+
+  function loadVoices() {
+    if (!window.speechSynthesis) return;
+    availableVoices = window.speechSynthesis.getVoices();
+    diagVoices.textContent = `Voix système : ${availableVoices.length} trouvée(s)`;
+  }
+  loadVoices();
+  if (window.speechSynthesis && window.speechSynthesis.onvoiceschanged !== undefined) {
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+  }
+
+  function populateVoiceSelect(langCode) {
+    const matching = availableVoices.filter(v => v.lang.toLowerCase().startsWith(langCode));
+    const list = matching.length ? matching : availableVoices;
+    voiceSelect.innerHTML = '';
+    if (list.length === 0) {
+      voiceSelect.innerHTML = '<option>Aucune voix système trouvée</option>';
+      return;
+    }
+    list.forEach(v => {
+      const opt = document.createElement('option');
+      opt.value = v.voiceURI;
+      opt.textContent = `${v.name} (${v.lang})`;
+      voiceSelect.appendChild(opt);
+    });
+  }
+
+  function getSelectedVoice() {
+    const uri = voiceSelect.value;
+    return availableVoices.find(v => v.voiceURI === uri) || null;
+  }
+
+  // File reading
+  async function readTxt(file) { return await file.text(); }
+
+  async function readDocx(file) {
+    if (typeof mammoth === 'undefined') throw new Error('mammoth.js non chargé');
+    const arrayBuffer = await file.arrayBuffer();
+    const result = await mammoth.extractRawText({ arrayBuffer });
+    return result.value;
+  }
+
+  async function readPdf(file) {
+    if (typeof pdfjsLib === 'undefined') throw new Error('pdf.js non chargé');
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    let fullText = '';
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      fullText += content.items.map(item => item.str).join(' ') + '\n\n';
+    }
+    return fullText;
+  }
+
+  async function handleFile(file) {
+    const ext = file.name.split('.').pop().toLowerCase();
+    fileStatus.classList.add('show');
+    fileStatus.textContent = `Lecture de « ${file.name} »…`;
+    try {
+      let text = '';
+      if (ext === 'txt') text = await readTxt(file);
+      else if (ext === 'docx') text = await readDocx(file);
+      else if (ext === 'pdf') text = await readPdf(file);
+      else { fileStatus.textContent = 'Format non pris en charge. Utilisez .txt, .docx ou .pdf.'; return; }
+      textInput.value = text.trim();
+      updateCharCount();
+      fileStatus.textContent = `« ${file.name} » chargé.`;
+      runDetectionAndSpeak();
+    } catch (err) {
+      diagLog.textContent = err.message;
+      fileStatus.textContent = 'Erreur : ' + err.message;
+    }
+  }
+
+  browseBtn.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', (e) => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+  ['dragenter','dragover'].forEach(evt =>
+    dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.add('drag-over'); })
+  );
+  ['dragleave','drop'].forEach(evt =>
+    dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove('drag-over'); })
+  );
+  dropzone.addEventListener('drop', (e) => { const file = e.dataTransfer.files[0]; if (file) handleFile(file); });
+  dropzone.addEventListener('click', (e) => { if (e.target !== browseBtn) fileInput.click(); });
+
+  function updateCharCount() {
+    const n = textInput.value.length;
+    charCount.textContent = `${n} caractère${n > 1 ? 's' : ''}`;
+  }
+  textInput.addEventListener('input', updateCharCount);
+  clearBtn.addEventListener('click', () => {
+    textInput.value = '';
+    localStorage.removeItem('voxcell_text');
+    updateCharCount();
+    stopSpeech();
+  });
+
+  let utterance = null;
+
+  function setSealLang(langCode) {
+    const meta = LANG_META[langCode] || { name:'Inconnue', flag:'🌐' };
+    sealFlag.textContent = meta.flag;
+    langLabel.textContent = meta.name;
+    seal.classList.remove('stamped');
+    void seal.offsetWidth;
+    seal.classList.add('stamped');
+    document.documentElement.setAttribute('dir', langCode === 'ar' ? 'rtl' : 'ltr');
+  }
+
+  function splitText(text) {
+    const maxLen = 200;
+    const parts = [];
+    let start = 0;
+    while (start < text.length) {
+      let end = start + maxLen;
+      if (end >= text.length) { parts.push(text.slice(start).trim()); break; }
+      const slice = text.slice(start, end);
+      const p = Math.max(
+        slice.lastIndexOf('. '), slice.lastIndexOf('! '), slice.lastIndexOf('? '),
+        slice.lastIndexOf('.\n'), slice.lastIndexOf('!\n'), slice.lastIndexOf('?\n'),
+        slice.lastIndexOf('.\u201C'), slice.lastIndexOf('.\u00AB'),
+        slice.lastIndexOf('\n')
+      );
+      if (p > maxLen * 0.3) end = start + p + 1;
+      parts.push(text.slice(start, end).trim());
+      start = end;
+    }
+    return parts.filter(Boolean);
+  }
+
+  function speak(text, langCode) {
+    if (!window.speechSynthesis) {
+      alert('Synthèse vocale indisponible sur ce navigateur.');
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const chunks = splitText(text);
+    for (let i = 0; i < chunks.length; i++) {
+      const u = new SpeechSynthesisUtterance(chunks[i]);
+      u.lang = LANG_META[langCode] ? LANG_META[langCode].bcp47 : 'en';
+      const chosenVoice = getSelectedVoice();
+      if (chosenVoice) u.voice = chosenVoice;
+      u.rate = parseFloat(rateRange.value);
+      u.onstart = () => setPlaybackState('playing');
+      u.onpause = () => setPlaybackState('paused');
+      u.onresume = () => setPlaybackState('playing');
+      u.onend = () => { if (i === chunks.length - 1) setPlaybackState('idle'); };
+      u.onerror = () => { if (i === chunks.length - 1) setPlaybackState('idle'); };
+      if (i === 0) utterance = u;
+      window.speechSynthesis.speak(u);
+    }
+  }
+
+  function setPlaybackState(state) {
+    wave.classList.remove('idle','paused');
+    if (state === 'playing') {
+      statusLabel.textContent = 'Lecture en cours…';
+      playBtn.disabled = true; pauseBtn.disabled = false; stopBtn.disabled = false;
+    } else if (state === 'paused') {
+      wave.classList.add('paused');
+      statusLabel.textContent = 'En pause';
+      playBtn.disabled = false; pauseBtn.disabled = true; stopBtn.disabled = false;
+    } else {
+      wave.classList.add('idle');
+      statusLabel.textContent = 'Silencieux';
+      playBtn.disabled = !textInput.value.trim() || !window.speechSynthesis;
+      pauseBtn.disabled = true; stopBtn.disabled = true;
+    }
+  }
+
+  function stopSpeech() {
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    setPlaybackState('idle');
+  }
+
+  function runDetectionAndSpeak() {
+    const text = textInput.value.trim();
+    if (!text) { langLabel.textContent = 'Aucun texte'; return; }
+    const lang = detectLanguage(text);
+    detectedLang = lang;
+    setSealLang(lang);
+    populateVoiceSelect(LANG_META[lang] ? LANG_META[lang].bcp47 : 'en');
+    const voiceName = getSelectedVoice() ? getSelectedVoice().name : 'voix par défaut';
+    voiceLabel.textContent = `Voix : ${voiceName}`;
+    playBtn.disabled = false;
+    speak(text, lang);
+  }
+
+  detectBtn.addEventListener('click', runDetectionAndSpeak);
+
+  playBtn.addEventListener('click', () => {
+    if (!window.speechSynthesis) return;
+    if (window.speechSynthesis.paused) { window.speechSynthesis.resume(); }
+    else if (!window.speechSynthesis.speaking && textInput.value.trim()) { runDetectionAndSpeak(); }
+  });
+  pauseBtn.addEventListener('click', () => { if (window.speechSynthesis) window.speechSynthesis.pause(); });
+  stopBtn.addEventListener('click', stopSpeech);
+
+  testSoundBtn.addEventListener('click', () => {
+    if (!window.speechSynthesis) { alert('Synthèse vocale indisponible'); return; }
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance('Ceci est un test sonore. Bonjour !');
+    u.lang = 'fr';
+    u.rate = 0.9;
+    u.onstart = () => setPlaybackState('playing');
+    u.onend = () => setPlaybackState('idle');
+    u.onerror = () => setPlaybackState('idle');
+    window.speechSynthesis.speak(u);
+  });
+
+  rateRange.addEventListener('input', () => {
+    rateValue.textContent = `${parseFloat(rateRange.value).toFixed(1)}×`;
+  });
+
+  voiceSelect.addEventListener('change', () => {
+    const chosenVoice = getSelectedVoice();
+    voiceLabel.textContent = `Voix : ${chosenVoice ? chosenVoice.name : 'voix par défaut'}`;
+  });
+
+  textInput.addEventListener('input', () => {
+    playBtn.disabled = !textInput.value.trim() || (window.speechSynthesis && window.speechSynthesis.speaking);
+  });
+
+  // Initialisation
+  setPlaybackState('idle');
+  updateCharCount();
+  diagStorage.textContent = 'Stockage local : ✓ disponible';
+  if (!window.speechSynthesis) diagLog.textContent = '⚠ Synthèse vocale non disponible';
+
+  const saved = localStorage.getItem('voxcell_text');
+  if (saved) { textInput.value = saved; updateCharCount(); playBtn.disabled = !window.speechSynthesis; }
+  textInput.addEventListener('input', () => { localStorage.setItem('voxcell_text', textInput.value); });
+})();
+</script>
+</body>
+</html>
